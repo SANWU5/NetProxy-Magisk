@@ -463,6 +463,13 @@ func appPolicy(config inbound.Config) AppPolicy {
 	}
 }
 
+// nodeCheckWithCore 在节点写入 Catalog 前让模块打包的 sing-box 创建它们；测试可替换以免依赖真实内核。
+var nodeCheckWithCore = provider.CheckWithCore
+
+func (options Options) checkNodes(ctx context.Context, document provider.Document) error {
+	return nodeCheckWithCore(ctx, options.SingBoxPath, document)
+}
+
 // NodeAppend 将节点加入本地分组并处理活动状态与运行时 reload。
 func NodeAppend(ctx context.Context, options Options, groupID, input string, allowInsecure bool) (mutation catalog.MutationResult, err error) {
 	return nodeAppend(ctx, options, groupID, "", "append", allowInsecure, func(mutationOptions catalog.MutationOptions) (catalog.MutationResult, error) {
@@ -552,6 +559,7 @@ func nodeAppend(ctx context.Context, options Options, groupID, newGroupName, act
 		GroupID:       groupID,
 		Type:          "local",
 		AllowInsecure: allowInsecure,
+		CheckNodes:    options.checkNodes,
 	})
 	if err != nil {
 		if created {
@@ -593,7 +601,7 @@ func nodeEdit(ctx context.Context, options Options, reference string, allowInsec
 	if err != nil {
 		return catalog.MutationResult{}, err
 	}
-	result, err := editNode(catalog.MutationOptions{GroupDir: filepath.Join(options.CatalogRoot, groupID), GroupID: groupID, Tag: tag, AllowInsecure: allowInsecure})
+	result, err := editNode(catalog.MutationOptions{GroupDir: filepath.Join(options.CatalogRoot, groupID), GroupID: groupID, Tag: tag, AllowInsecure: allowInsecure, CheckNodes: options.checkNodes})
 	if err != nil {
 		return catalog.MutationResult{}, err
 	}

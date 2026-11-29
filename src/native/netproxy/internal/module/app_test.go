@@ -464,6 +464,7 @@ func TestCatalogSyncFinishesSavedChoiceAfterCancellation(t *testing.T) {
 
 func TestWorkerCancellationAfterCommitNormalizesSelection(t *testing.T) {
 	options := selectionFixture(t)
+	options.SingBoxPath = fakeSingBox(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"outbounds":[{"type":"socks","tag":"NEW","server":"127.0.0.1","server_port":1080}]}`))
 	}))
@@ -598,6 +599,7 @@ func TestRemoveSubscriptionRecoversConfigBeforeDeletion(t *testing.T) {
 
 func TestSubscriptionPending304ReappliesSavedAutoSelection(t *testing.T) {
 	options := selectionFixture(t)
+	options.SingBoxPath = fakeSingBox(t)
 	groupID := "subscription"
 	selectCalls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1206,6 +1208,7 @@ func TestEditSubscriptionHistoryFailureKeepsProviderAndMetadata(t *testing.T) {
 
 	root := t.TempDir()
 	options := newTestOptions(root)
+	options.SingBoxPath = fakeSingBox(t)
 	if err := os.MkdirAll(filepath.Dir(options.ModuleConfig), 0o700); err != nil {
 		t.Fatal(err)
 	}

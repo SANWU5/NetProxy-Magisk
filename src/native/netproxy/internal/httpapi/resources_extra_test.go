@@ -89,6 +89,7 @@ func TestResourcesSubscriptionSummariesPrivateSettingsAndProgress(t *testing.T) 
 
 func TestResourcesSubscriptionAddAndUpdatesPreserveDomainResult(t *testing.T) {
 	server := resourceFixture(t)
+	resourceInstallFakeSingBox(t, server)
 	var calls atomic.Int32
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -230,6 +231,7 @@ func TestResourcesEBPFDiagnosticRequiresKnownMode(t *testing.T) {
 
 func TestResourcesImportSharesBoundedRequestSize(t *testing.T) {
 	server := resourceFixture(t)
+	resourceInstallFakeSingBox(t, server)
 	content := "socks://127.0.0.1:1085#ANONYMOUS_IMPORT"
 	resourceAssertSuccess(t, server, "POST", "/api/v1/nodes/import", resourceJSON(t, map[string]string{"content": content}), "node.imported", nil)
 	body := resourceJSON(t, map[string]string{"content": strings.Repeat("x", bodyLimit)})
@@ -263,6 +265,7 @@ func TestSubscriptionValidationUsesUnprocessableStatus(t *testing.T) {
 
 func TestResourcesNodeContentNeedsNoTemporaryFiles(t *testing.T) {
 	server := resourceFixture(t)
+	resourceInstallFakeSingBox(t, server)
 	content := `{"outbounds":[{"type":"socks","tag":"JSON / Node","server":"127.0.0.1","server_port":1086}]}`
 	resourceAssertSuccess(t, server, "POST", "/api/v1/nodes", resourceJSON(t, map[string]string{"content": content}), "node.added", nil)
 	resourceAssertSuccess(t, server, "PUT", "/api/v1/nodes", resourceJSON(t, map[string]string{"group_id": "default", "node_tag": "JSON / Node", "content": content}), "node.edited", nil)

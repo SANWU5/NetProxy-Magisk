@@ -2,8 +2,10 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -326,5 +328,47 @@ func TestCatalogGroupInitialization(t *testing.T) {
 	metadata, err = LoadMetadata(context.Background(), filepath.Join(groupDir, "meta.json"), "subscription-test")
 	if err != nil || metadata.Name != "更新后的订阅" {
 		t.Fatalf("unexpected renamed metadata: %v, %+v", err, metadata)
+	}
+}
+
+func TestCatalogNodeMutationsRejectNodesTheCoreCannotCreate(t *testing.T) {
+	root := t.TempDir()
+	now := time.Unix(1_700_000_000, 0)
+	if _, err := importTestGroup(testImportOptions{
+		Root: root, GroupID: "local-test", Name: "本地配置",
+		Input: "socks://example.com:1080#FIRST", Now: now,
+	}); err != nil {
+		t.Fatalf("import group: %v", err)
+	}
+	groupDir := filepath.Join(root, "local-test")
+	providerPath := filepath.Join(groupDir, "provider.json")
+	before, err := os.ReadFile(providerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var checked []string
+	rejectCore := func(_ context.Context, document provider.Document) error {
+		for _, summary := range provider.Inspect(document) {
+			checked = append(checked, summary.Tag)
+		}
+		return errors.New("WireGuard is not included in this build")
+	}
+
+	if _, err := AppendNode(context.Background(), MutationOptions{
+		GroupDir: groupDir, GroupID: "local-test", Input: "socks://example.net:1081#SECOND", Now: now, CheckNodes: rejectCore,
+	}); err == nil || !strings.Contains(err.Error(), "WireGuard is not included") {
+		t.Fatalf("内核无法创建的新节点应被拒绝: %v", err)
+	}
+	if _, err := EditNode(context.Background(), MutationOptions{
+		GroupDir: groupDir, GroupID: "local-test", Tag: "FIRST", Input: "socks://edited.example:1082#EDITED", Now: now, CheckNodes: rejectCore,
+	}); err == nil || !strings.Contains(err.Error(), "WireGuard is not included") {
+		t.Fatalf("内核无法创建的替换节点应被拒绝: %v", err)
+	}
+	// 只检查本次写入的节点：已有节点已经在运行时中，不应重复交给内核。
+	if strings.Join(checked, ",") != "SECOND,EDITED" {
+		t.Fatalf("内核检查的节点不是本次写入的节点: %v", checked)
+	}
+	if after, err := os.ReadFile(providerPath); err != nil || string(after) != string(before) {
+		t.Fatalf("内核拒绝后 Provider 被修改: %s %v", after, err)
 	}
 }

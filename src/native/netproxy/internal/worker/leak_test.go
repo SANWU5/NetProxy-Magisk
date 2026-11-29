@@ -2,13 +2,18 @@ package worker
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"runtime/pprof"
 	"testing"
+
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/provider"
 )
 
 func TestMain(m *testing.M) {
+	// Worker 测试不携带打包内核；验证内核检查的用例自行替换 workerCheckNodes。
+	workerCheckNodes = func(context.Context, string, provider.Document) error { return nil }
 	code := m.Run()
 	if code == 0 {
 		if err := checkGoroutineLeaks(); err != nil {

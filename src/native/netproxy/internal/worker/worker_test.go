@@ -330,6 +330,39 @@ func TestUpdateGroupWhenServiceStoppedReportsPersistedNotRunning(t *testing.T) {
 	}
 }
 
+func TestUpdateGroupRejectsNodesThePackagedCoreCannotCreate(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = writer.Write([]byte(`{"outbounds":[{"type":"socks","tag":"rejected-node","server":"127.0.0.1","server_port":1080}]}`))
+	}))
+	defer server.Close()
+
+	now := time.Unix(1_700_400_000, 0)
+	root, moduleConf := prepareWorkerFixture(t, server.URL, now)
+	options := newTestOptions(root)
+	options.ModuleConfig = moduleConf
+	options.SingBoxPath = filepath.Join(root, "sing-box")
+	installRuntimeHooks(t, &options, false, nil)
+	originalCheck := workerCheckNodes
+	t.Cleanup(func() { workerCheckNodes = originalCheck })
+	var checkedPath string
+	workerCheckNodes = func(_ context.Context, singBoxPath string, _ provider.Document) error {
+		checkedPath = singBoxPath
+		return errors.New("WireGuard is not included in this build")
+	}
+
+	result, err := UpdateGroup(context.Background(), options, "fixture", now, nil)
+	subscriptionErr, ok := errors.AsType[*subscription.Error](err)
+	if !ok || subscriptionErr.Code != "provider.core_rejected" || result.Persisted {
+		t.Fatalf("打包内核无法创建的节点不应提交: %+v %v", result, err)
+	}
+	if checkedPath != options.SingBoxPath {
+		t.Fatalf("节点检查未使用模块打包的内核: %q", checkedPath)
+	}
+	if found, err := provider.FileContainsTag(context.Background(), filepath.Join(root, "fixture", "provider.json"), "rejected-node"); err != nil || found {
+		t.Fatalf("被内核拒绝的节点已写入 Provider: %v %v", found, err)
+	}
+}
+
 func TestSyncEditedGroupReloadsAfterNameChange(t *testing.T) {
 	now := time.Unix(1_700_407_000, 0)
 	root, moduleConf := prepareWorkerFixture(t, "https://unused.invalid/sub", now)

@@ -37,6 +37,7 @@ var (
 	workerProcessRunning = isProcessRunning
 	workerProcessPID     = isWorkerProcessPID
 	workerVerifyRuntime  = verifyRuntimeState
+	workerCheckNodes     = provider.CheckWithCore
 )
 
 // logWorker 按 Native 统一事件格式写入 Worker 日志。
@@ -416,6 +417,9 @@ func UpdateGroup(ctx context.Context, options Options, groupID string, now time.
 		TransferContext: options.TransferContext,
 		ProxyURL:        options.ProxyURL, FallbackDirect: options.FallbackDirect,
 		UseConfiguredProxy: true, RuntimeSyncPending: runtimeRunning,
+		CheckNodes: func(ctx context.Context, document provider.Document) error {
+			return workerCheckNodes(ctx, options.SingBoxPath, document)
+		},
 		PersistedBeforeUpdate: options.PersistedBeforeUpdate, Now: now,
 	})
 	if err != nil {

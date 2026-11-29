@@ -47,6 +47,8 @@ type UpdateOptions struct {
 	UseConfiguredProxy bool
 	FallbackDirect     bool
 	RuntimeSyncPending bool
+	// CheckNodes 在提交前让模块打包的 sing-box 创建全部节点，见 provider.CheckWithCore；为空时只校验节点选项。
+	CheckNodes func(context.Context, provider.Document) error
 	// TransferContext 仅取消网络下载；转换、提交和持久化收尾仍使用调用方上下文。
 	TransferContext context.Context
 	// PersistedBeforeUpdate 表示调用方已先保存编辑设置；更新失败时仍须在错误数据中报告已保存。
@@ -454,6 +456,14 @@ func Update(ctx context.Context, options UpdateOptions) (Result, error) {
 	stageProvider := filepath.Join(stageDir, "provider.json")
 	if err := provider.SaveAtomic(ctx, stageProvider, filtered); err != nil {
 		return updateFailure(ctx, options, metadata, groupDir, started, response, "provider.invalid", "节点配置校验失败", err)
+	}
+	if options.CheckNodes != nil {
+		if err := options.CheckNodes(ctx, filtered); err != nil {
+			if cancelled(ctx, options.ProgressDir, options.GroupID) {
+				return updateFailure(ctx, options, metadata, groupDir, started, response, "subscription.cancelled", "订阅更新已取消", err)
+			}
+			return updateFailure(ctx, options, metadata, groupDir, started, response, "provider.core_rejected", "当前 sing-box 内核无法创建订阅节点", err)
+		}
 	}
 	if cancelled(ctx, options.ProgressDir, options.GroupID) {
 		return updateFailure(ctx, options, metadata, groupDir, started, response, "subscription.cancelled", "订阅更新已取消", errors.New("subscription update cancelled"))

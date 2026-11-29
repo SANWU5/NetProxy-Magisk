@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,6 +47,44 @@ type resourceResponse struct {
 	Code    string         `json:"code"`
 	Message string         `json:"message"`
 	Data    jsontext.Value `json:"data"`
+}
+
+var resourceFakeSingBox struct {
+	sync.Once
+	content []byte
+	err     error
+}
+
+// resourceInstallFakeSingBox 把 module 测试用的假内核装到服务的内核路径；节点与订阅写入前要用内核创建节点。
+func resourceInstallFakeSingBox(t testing.TB, server *Server) {
+	t.Helper()
+	resourceFakeSingBox.Do(func() {
+		directory, err := os.MkdirTemp("", "netproxy-httpapi-fake-sing-box-")
+		if err != nil {
+			resourceFakeSingBox.err = err
+			return
+		}
+		defer os.RemoveAll(directory)
+		binary := filepath.Join(directory, "sing-box")
+		if output, err := exec.Command("go", "build", "-o", binary, "../module/testdata/fake-sing-box").CombinedOutput(); err != nil {
+			resourceFakeSingBox.err = fmt.Errorf("构建假内核失败: %w: %s", err, output)
+			return
+		}
+		resourceFakeSingBox.content, resourceFakeSingBox.err = os.ReadFile(binary)
+	})
+	if resourceFakeSingBox.err != nil {
+		t.Fatal(resourceFakeSingBox.err)
+	}
+	output := server.options.SingBoxPath
+	if runtime.GOOS == "windows" {
+		output += ".exe"
+	}
+	if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(output, resourceFakeSingBox.content, 0o700); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func resourceFixture(t testing.TB) *Server {
@@ -345,6 +387,7 @@ func TestResourcesSmartGroupsAndChainFront(t *testing.T) {
 
 func TestResourcesNodeTagsPreserveSlashes(t *testing.T) {
 	server := resourceFixture(t)
+	resourceInstallFakeSingBox(t, server)
 	query := url.Values{"group_id": {"default"}, "node_tag": {"节点 / 02"}}.Encode()
 	resourceAssertSuccess(t, server, "GET", "/api/v1/nodes/get?"+query, "", "node.loaded", nil)
 	resourceAssertSuccess(t, server, "GET", "/api/v1/nodes/export?"+query, "", "node.exported", nil)
@@ -375,6 +418,7 @@ func TestResourcesNodeTagsPreserveSlashes(t *testing.T) {
 
 func TestResourcesNodeContentAndImportNeverReadPaths(t *testing.T) {
 	server := resourceFixture(t)
+	resourceInstallFakeSingBox(t, server)
 	path := filepath.Join(t.TempDir(), "nodes.json")
 	resourceWriteFile(t, path, "socks://127.0.0.1:1099#PRIVATE_FILE_NODE")
 	before, err := os.ReadFile(filepath.Join(server.options.CatalogRoot, "default", "provider.json"))

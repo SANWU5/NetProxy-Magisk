@@ -1,8 +1,19 @@
 package module
 
 import (
+	"context"
+	"os"
 	"path/filepath"
+	"testing"
+
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/provider"
 )
+
+func TestMain(m *testing.M) {
+	// Module 测试不携带打包内核；验证节点内核检查的用例自行替换 nodeCheckWithCore。
+	nodeCheckWithCore = func(context.Context, string, provider.Document) error { return nil }
+	os.Exit(m.Run())
+}
 
 func newTestOptions(root string) Options {
 	options := NewOptions(root)

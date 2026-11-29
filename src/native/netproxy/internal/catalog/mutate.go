@@ -34,6 +34,8 @@ type MutationOptions struct {
 	Tag           string
 	AllowInsecure bool
 	Now           time.Time
+	// CheckNodes 在提交前让模块打包的 sing-box 创建本次写入的节点，见 provider.CheckWithCore；为空时只校验节点选项。
+	CheckNodes func(context.Context, provider.Document) error
 }
 
 // GroupOptions 描述一个 Catalog 分组的初始化配置。
@@ -248,6 +250,9 @@ func appendNode(ctx context.Context, options MutationOptions, parse func() (prov
 		}
 		source.Document = selected
 	}
+	if err := checkMutationNodes(ctx, options, source.Document); err != nil {
+		return MutationResult{}, err
+	}
 	provider.Append(&document, source.Document)
 	metadata, err := loadMutationMetadata(options)
 	if err != nil {
@@ -354,6 +359,9 @@ func editNode(ctx context.Context, options MutationOptions, parse func() (provid
 	if err != nil {
 		return MutationResult{}, err
 	}
+	if err := checkMutationNodes(ctx, options, source.Document); err != nil {
+		return MutationResult{}, err
+	}
 	provider.Append(&document, source.Document)
 	metadata, err := loadMutationMetadata(options)
 	if err != nil {
@@ -361,6 +369,14 @@ func editNode(ctx context.Context, options MutationOptions, parse func() (provid
 	}
 	result := mutationResult(options, metadata, document, false)
 	return commitMutation(ctx, options.GroupDir, document, metadata, result, options.Now)
+}
+
+// checkMutationNodes 只检查本次写入的节点；分组中已有的节点已在运行时中，不重复交给内核。
+func checkMutationNodes(ctx context.Context, options MutationOptions, document provider.Document) error {
+	if options.CheckNodes == nil {
+		return nil
+	}
+	return options.CheckNodes(ctx, document)
 }
 
 func validateMutationOptions(options MutationOptions, requireTag bool) error {

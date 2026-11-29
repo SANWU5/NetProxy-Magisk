@@ -199,6 +199,9 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := alignRuleSetCache(ctx, options.SingBoxDir); err != nil {
+		return failServiceStart(options, 0, 0, "规则集缓存校准失败", err)
+	}
 	command, logFile, err := newSingBoxCommand(options, prepared)
 	if err != nil {
 		return failServiceStart(options, 0, 0, "sing-box 进程启动失败", err)

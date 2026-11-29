@@ -175,10 +175,10 @@ func Prepare(ctx context.Context, options Options, allowEmpty bool) (PrepareResu
 		return PrepareResult{}, err
 	}
 	// 策略路由必须排在主配置规则之前才能先于兜底规则命中，排序方式见 preparedConfigArgs。
-	// 策略路由文件始终存在，没有策略时为空配置：核心原位重载按启动时的文件列表重新读取，
-	// 文件被删除会让重载失败，新出现的文件也不会被读取。
+	// 策略路由文件始终存在，没有链式策略时只把公网 IPv6 改用嗅探到的域名：核心原位重载按启动时的文件列表
+	// 重新读取，文件被删除会让重载失败，新出现的文件也不会被读取。
 	routePath := filepath.Join(options.RuntimeDir, "route.json")
-	routeContent := []byte(emptyOverlay)
+	routeContent := []byte(ipv6DomainOverlay)
 	if chainRuntime != nil && chainRuntime.Route != nil {
 		routeContent = chainRuntime.Route
 	}

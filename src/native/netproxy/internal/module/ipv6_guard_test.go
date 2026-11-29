@@ -72,7 +72,7 @@ func TestPrepareGuardsIPv6DNSWhenIPv6IsNotIntercepted(t *testing.T) {
 		t.Fatalf("用户保存的设置不应被修改: %s %v", saved, err)
 	}
 
-	// 本次开机启动失败后退回：不再接管 IPv6，策略路由为空配置。
+	// 本次开机启动失败后退回：不再接管 IPv6，策略路由只剩公网 IPv6 改用域名（不接管 IPv6 时不会命中）。
 	if err := markIPv6DNSGuardUnsupported(options); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestPrepareGuardsIPv6DNSWhenIPv6IsNotIntercepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	route, _ = os.ReadFile(prepared.Route)
-	if prepared.IPv6DNSGuard || runtimeLocalIPv6(t, prepared.Inbound) != false || string(route) != emptyOverlay {
+	if prepared.IPv6DNSGuard || runtimeLocalIPv6(t, prepared.Inbound) != false || string(route) != ipv6DomainOverlay {
 		t.Fatalf("失败标记存在时应按用户原设置运行: %v %s", prepared.IPv6DNSGuard, route)
 	}
 	if _, err := os.Stat(inbound.IPv6GuardMarker(options.StateFile)); err != nil {
